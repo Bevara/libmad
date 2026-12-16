@@ -1,6 +1,6 @@
 {
     "name": "libmad",
-    "version": "1.0.4",
+    "version": "1.0.11",
     "description": "MAD decoder",
     "filters": [
         "maddec",
