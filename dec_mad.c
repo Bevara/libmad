@@ -303,13 +303,17 @@ mad_resync:
 	if (!dst_pck) return GF_OUT_OF_MEM;
 
 	if (pck) {
-		ctx->last_cts = gf_filter_pck_get_cts(pck);
-		ctx->timescale = gf_filter_pck_get_timescale(pck);
+		if (!ctx->timescale) {
+			ctx->last_cts = gf_filter_pck_get_cts(pck);
+			ctx->timescale = gf_filter_pck_get_timescale(pck);
+		}
 		gf_filter_pck_merge_properties(pck, dst_pck);
 		gf_filter_pck_set_dependency_flags(dst_pck, 0);
 
-		gf_filter_pid_drop_packet(ctx->ipid);
 	}
+	/* Bevara: libmad only decodes a frame once it has seen the start of the next
+	 * one, so this sound is that of the previous packet, whose time last_cts
+	 * holds. Taking the time of the current packet made it one frame late. */
 	gf_filter_pck_set_cts(dst_pck, ctx->last_cts);
 	if (ctx->timescale != ctx->sample_rate) {
 		u64 dur = gf_timestamp_rescale(num, ctx->sample_rate, ctx->timescale);
@@ -318,6 +322,13 @@ mad_resync:
 	} else {
 		gf_filter_pck_set_duration(dst_pck, num);
 		ctx->last_cts += num;
+	}
+	if (pck) {
+		u64 cts = gf_filter_pck_get_cts(pck);
+		if (cts != GF_FILTER_NO_TS)
+			ctx->last_cts = cts;
+		ctx->timescale = gf_filter_pck_get_timescale(pck);
+		gf_filter_pid_drop_packet(ctx->ipid);
 	}
 
 
