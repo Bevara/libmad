@@ -161,6 +161,30 @@ static GF_Err maddec_configure_pid(GF_Filter *filter, GF_FilterPid *pid, Bool is
 	return GF_OK;
 }
 
+/* Bevara: libmad holds a frame until it has seen the start of the next one. At a seek
+ * this one belongs to the position we leave: it was sent first, with its old time, and
+ * the outputs waited for that clock to reach the new position. */
+static Bool maddec_process_event(GF_Filter *filter, const GF_FilterEvent *evt)
+{
+	GF_MADCtx *ctx = gf_filter_get_udta(filter);
+
+	if (((evt->base.type==GF_FEVT_STOP) || (evt->base.type==GF_FEVT_PLAY)) && ctx->configured) {
+		mad_stream_finish(&ctx->stream);
+		mad_frame_finish(&ctx->frame);
+		mad_synth_finish(&ctx->synth);
+		mad_stream_init(&ctx->stream);
+		mad_frame_init(&ctx->frame);
+		mad_synth_init(&ctx->synth);
+		ctx->len = 0;
+		ctx->flush_done = GF_FALSE;
+		ctx->last_pck_dur = 0;
+		//the time is taken again from the next packet
+		ctx->timescale = 0;
+		ctx->last_cts = 0;
+	}
+	return GF_FALSE;
+}
+
 static void maddec_finalize(GF_Filter *filter)
 {
 	GF_MADCtx *ctx = gf_filter_get_udta(filter);
@@ -377,6 +401,7 @@ GF_FilterRegister MADRegister = {
 	.finalize = maddec_finalize,
 	.configure_pid = maddec_configure_pid,
 	.process = maddec_process,
+	.process_event = maddec_process_event,
 	.hint_class_type = GF_FS_CLASS_DECODER
 };
 
